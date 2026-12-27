@@ -1,0 +1,257 @@
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+local RunService = game:GetService("RunService)
+
+-- Configuration
+local Config = {
+    AutoShoot = true,
+    Keybind = Enum.KeyCode.RightShift, -- Toggle Menu
+    MenuKey = Enum.KeyCode.End,       -- Alternative toggle
+}
+
+-- ==========================================
+-- 1. UI MENU CREATION
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "RivalsMenu"
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Name = "MainFrame"
+Frame.Size = UDim2.new(0, 300, 0, 400)
+Frame.Position = UDim2.new(0.5, -150, 0.5, -200)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BorderSizePixel = 0
+Frame.Visible = false
+Frame.Active = true
+Frame.Draggable = true
+Frame.Parent = ScreenGui
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 40)
+Header.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+Header.Parent = Frame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 1, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "RIVALS SCRIPT V1"
+Title.Font = Enum.Font.GothenBold
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 18
+Title.Parent = Header
+
+-- Buttons Container
+local ButtonContainer = Instance.new("ScrollingFrame")
+ButtonContainer.Size = UDim2.new(1, -20, 1, -50)
+ButtonContainer.Position = UDim2.new(0, 10, 0, 50)
+ButtonContainer.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+ButtonContainer.BorderSizePixel = 0
+ButtonContainer.Parent = Frame
+ButtonContainer.CanvasSize = UDim2.new(0, 0, 10, 0) -- Dynamic height
+
+function CreateButton(text, action)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -10, 0, 30)
+    btn.Position = UDim2.new(0, 5, 0, 0)
+    btn.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.SourceSans
+    btn.TextSize = 14
+    btn.Parent = ButtonContainer
+    
+    btn.MouseButton1Click:Connect(function()
+        action(btn)
+    end)
+    
+    return btn
+end
+
+-- Helper to add buttons dynamically
+local function AddButton(text, func)
+    local btn = CreateButton(text, func)
+    local currentHeight = #ButtonContainer:GetChildren() * 40 + 10
+    ButtonContainer.CanvasSize = UDim2.new(0, 0, 0, currentHeight)
+end
+
+-- ==========================================
+-- 2. GAME LOGIC HELPERS
+-- ==========================================
+
+-- Find the currently equipped tool
+local function GetEquippedTool()
+    local character = LocalPlayer.Character
+    if not character then return nil end
+    
+    for _, tool in ipairs(character:GetChildren()) do
+        if tool:IsA("Tool") then
+            return tool
+        end
+    end
+    return nil
+end
+
+-- Change Skin (Texture ID)
+local function SetSkin(toolId, textureId)
+    local tool = workspace:FindFirstChildOfClass("Tool") or workspace:FindFirstChild(toolId)
+    if not tool then 
+        -- Try finding by name if exact match fails
+        tool = workspace:FindFirstChild(toolId) 
+    end
+    
+    if tool and tool:FindFirstChildOfClass("MeshPart") then
+        local mesh = tool.MeshPart
+        mesh.TextureId = textureId
+        print("[Script] Skin changed to: " .. textureId)
+    elseif tool and tool:FindFirstChildOfClass("Part") then
+        local part = tool.Part
+        part.TextureId = textureId
+        print("[Script] Skin changed to: " .. textureId)
+    else
+        -- Fallback: Look inside the Tool for any MeshPart or Part
+        local targetPart = tool:FindFirstChildOfClass("MeshPart") or tool:FindFirstChildOfClass("Part")
+        if targetPart then
+            targetPart.TextureId = textureId
+            print("[Script] Skin changed to: " .. textureId)
+        else
+            warn("[Script] Could not find MeshPart/Part in tool to change skin.")
+        end
+    end
+end
+
+-- Change Wrap (Decal)
+local function SetWrap(toolId, wrapId)
+    local tool = workspace:FindFirstChild(toolId)
+    if not tool then
+        -- If we don't have the tool ID, try to find the equipped tool
+        local equipped = GetEquippedTool()
+        if equipped then
+            tool = equipped
+        end
+    end
+    
+    if tool then
+        local decal = tool:FindFirstChildOfClass("Decal")
+        if not decal then
+            -- Create a new decal if one doesn't exist
+            decal = Instance.new("Decal")
+            decal.Name = "WrapDecal"
+            decal.Transparency = 0.5 -- Semi-transparent to blend with skin
+            decal.ZIndex = 999
+            decal.Parent = tool
+        end
+        decal.Texture = wrapId
+        print("[Script] Wrap applied: " .. wrapId)
+    end
+end
+
+-- Change Charm (Accessory on Gun)
+local function SetCharm(charmId)
+    local tool = GetEquippedTool()
+    if not tool then return end
+    
+    -- Check if charm already exists
+    local existingCharm = tool:FindFirstChild(charmId)
+    if existingCharm then
+        existingCharm:Destroy()
+    end
+    
+    -- Load the charm from ReplicatedStorage or insert it
+    local charmTemplate = game.ReplicatedStorage:FindFirstChild(charmId)
+    if not charmTemplate then
+        -- Try loading from a common location or assume it's an accessory model
+        -- For simplicity, we'll clone a generic charm structure or assume user has it in ReplicatedStorage
+        warn("[Script] Charm '" .. charmId .. "' not found in ReplicatedStorage.")
+        return
+    end
+    
+    local newCharm = charmTemplate:Clone()
+    newCharm.Parent = tool
+    newCharm.Handle.CFrame = tool.Handle.CFrame * CFrame.new(0, 0, 0.5) -- Adjust position as needed
+    print("[Script] Charm equipped: " .. charmId)
+end
+
+-- ==========================================
+-- 3. AUTO SHOOT LOGIC
+-- ==========================================
+local firing = false
+local fireRate = 0.1 -- Seconds between shots
+
+local function FireWeapon()
+    local tool = GetEquippedTool()
+    if not tool then return end
+    
+    local activate = tool:FindFirstChild("Activate")
+    if activate then
+        activate:InvokeServer()
+    end
+    
+    -- Alternative method if Activate isn't used
+    local remote = tool:FindFirstChild("FireRemote") or tool:FindFirstChild("RemoteEvent")
+    if remote then
+        remote:FireServer()
+    end
+end
+
+local lastFireTime = 0
+
+RunService.RenderStepped:Connect(function(dt)
+    if firing and LocalPlayer.Character then
+        local currentTime = tick()
+        if currentTime - lastFireTime >= fireRate then
+            FireWeapon()
+            lastFireTime = currentTime
+        end
+    end
+end)
+
+-- ==========================================
+-- 4. UI INTERACTION & BINDING BUTTONS
+-- ==========================================
+
+-- Toggle Visibility
+local function ToggleMenu()
+    Frame.Visible = not Frame.Visible
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == Config.Keybind or input.KeyCode == Config.MenuKey then
+        ToggleMenu()
+    end
+end)
+
+-- Populate Menu Buttons
+AddButton("Toggle AutoShoot", function(btn)
+    Config.AutoShoot = not Config.AutoShoot
+    firing = Config.AutoShoot
+    btn.Text = "AutoShoot: " .. (Config.AutoShoot and "ON" or "OFF")
+    btn.BackgroundColor3 = Config.AutoShoot and Color3.fromRGB(0, 100, 0) or Color3.fromRGB(70, 70, 70)
+end)
+
+-- Example Skins (Use actual Texture IDs from Roblox Library)
+AddButton("Apply AK-47 Skin", function()
+    SetSkin("AK47", "rbxassetid://123456789") -- Replace with real ID
+end)
+
+AddButton("Apply M4A1 Skin", function()
+    SetSkin("M4A1", "rbxassetid://987654321") -- Replace with real ID
+end)
+
+-- Example Wraps
+AddButton("Apply Dragon Wrap", function()
+    SetWrap("AK47", "rbxassetid://111222333") -- Replace with real ID
+end)
+
+-- Example Charms
+AddButton("Equip Skull Charm", function()
+    SetCharm("SkullCharmModel") -- Replace with actual Model Name in ReplicatedStorage
+end)
+
+print("[Script] Rivals Script Loaded! Press Right Shift to Open Menu."
